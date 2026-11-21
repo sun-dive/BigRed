@@ -102,7 +102,7 @@ The site earns the reseller fee passively to `sitePubKey`. To monitor: load the 
 ## Ecosystem
 - **[Phar Lap](https://smartnfts.com)** — the SMART NFT wallet + covenant mint engine ([repo](https://github.com/sun-dive/PharLap)).
 - **[Pole Position](https://github.com/sun-dive/PolePosition)** — the create/authoring studio (ebooks, music, Block Media Format).
-- **[Block Media Format](https://github.com/sun-dive/block-media-format)** — the open BMF/BMC spec (proposed BRC-145); Big Red lists BMF atoms and BMC sets like any other SMART NFT.
+- **[Block Media Format](https://github.com/sun-dive/block-media-format)** — the open BMF/BMC spec (BRC-224); Big Red lists BMF atoms and BMC sets like any other SMART NFT.
 
 ## License
 © 2026 sun-dive. Licensed under the **Open BSV License Version 6** — see [LICENSE](./LICENSE). © BSV Association.
