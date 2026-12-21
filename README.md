@@ -42,7 +42,7 @@ edition to the site wallet, and a **server-side cron** scans the wallet's held e
 3. *(Optional)* set `affRefCode` to your **SimpleSwap** referral code → buyers who fund up with BSV via your
    links also earn you the signup referral.
 4. Stand up the **curation cron** on the server (a bundled curator that scans the site wallet and writes
-   `listings.json` + `covers/` into the web root). Setup lives in **SERVER_CURATION.md** in the Phar Lap repo.
+   `listings.json` + `covers/` into the web root). The curator and its setup live in **`curator/`** in this repo.
 
 ## Adding a listing (automated)
 There is **no manual editing** — the site wallet is the registry, and the cron does the rest.

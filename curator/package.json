@@ -1,0 +1,14 @@
+{
+  "name": "nftsale-curator",
+  "private": true,
+  "type": "module",
+  "license": "BUSL-1.1",
+  "description": "nft.sale's curator: the catalogue, built from the chain on Phar Lap 2's code",
+  "scripts": {
+    "test": "node test/one-queue.mjs && node test/store.mjs",
+    "build": "./build.sh"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5"
+  }
+}

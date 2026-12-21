@@ -11,8 +11,8 @@ means this file. Third-party assets are listed in NOTICE.
          The framework-free canvas mockup compositor, shared across nft.sale,
          Pole Position, grafverse and PHAR LAP. Reuse it freely, anywhere.
 
-  •  Application  ·  index.php, app.js, style.css, create/**, .cpanel.yml,
-         .htaccess, brand.json, brand.nftsale.json, listings.json
+  •  Application  ·  index.php, app.js, style.css, create/**, curator/**,
+         .cpanel.yml, .htaccess, brand.json, brand.nftsale.json, listings.json
          → Business Source License 1.1
          The Big Red / nft.sale catalog application code. Source-available;
          non-production and non-competing use is granted now; converts to the
@@ -22,9 +22,9 @@ means this file. Third-party assets are listed in NOTICE.
          the recoloured Twemoji favicon (CC-BY-4.0) and the WhatsOnChain /
          BananaBlocks credit badges (trademarks).
 
-Note: Big Red does NO on-chain work of its own — it renders a catalogue that is
-built from the blockchain by a separate curation tool. It therefore contains no
-BSV-specific code, and no Open BSV License applies to this repository.
+Note: Big Red does NO on-chain work of its own. Its curator (curator/) only
+reads from the chain, through the BananaBlocks and WhatsOnChain APIs, to build
+the catalogue the site renders. Built on Phar Lap 2.
 
 Provenance: this codebase is timestamped on-chain at each release. The release
 mint txid is recorded in NOTICE / PROVENANCE.md.

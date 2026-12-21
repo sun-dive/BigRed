@@ -2,4 +2,6 @@
 *.log
 r/
 clips/
+curator/node_modules/
+curator/dist/
 
