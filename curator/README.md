@@ -30,7 +30,8 @@ it was built from.
    ```
    /bin/bash "$HOME/nft.sale/cgi-bin/run.sh" >> "$HOME/nft.sale/cgi-bin/curate.log" 2>&1
    ```
-4. Run that line once by hand, then read `curate.log`.
+4. The cron's next run is the first. It reads every collection once and takes a few minutes; later runs read only
+   what can change. Read the end of `curate.log` (File Manager opens it).
 
 The settings are in `run.sh`: the site's public key, its referral code, pruning, the hidden collections and
 `STORE_DIR`. The site's own files still deploy through `.cpanel.yml`; the catalogue files are the cron's.
