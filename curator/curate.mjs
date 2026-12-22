@@ -21,7 +21,7 @@ import { readLightTx1, contentTypeFromTx1, contentCategory, imgExt } from './tx1
 import { makeSamples, imageBackend, deriveContourMap, fileImageDims } from './imageSamples.mjs'
 import { writeShortLinks, writePages } from './pages.mjs'
 import { listEggs } from './eggs.mjs'
-import { addSales } from './editions.mjs'
+import { addSales, issueDate } from './editions.mjs'
 
 const BIGRED = process.env.BIGRED_DIR
 const STORE = process.env.STORE_DIR
@@ -57,6 +57,8 @@ let scanState = { scanHeight: -1, scripts: {}, salesByCol: {}, saleTxids: [], ve
 scanState = { ...scanState, ...(readJson(STATE_FILE, null) ?? readJson(`${BIGRED}/.curator-state.json`, {})) }
 const REORG_BUFFER = 6
 const verifiedNow = {}
+// This run's time, in seconds as a block's is: a new collection's issue date until its genesis is in a block.
+const RUN_TIME = Math.floor(Date.now() / 1000)
 
 // Every prop a mockup listing uses (its base image and geometry), written to props.json so the page can offer each
 // design on every prop of the same ratio.
@@ -285,8 +287,7 @@ for (const e of heldSorted) {
       if (e.height > 0) verifiedNow[id] = op
     } catch (err) { console.log(`  ✗ HIDDEN (genesis verify error): ${id.slice(0, 12)}… ${err.message}`); continue }
   }
-  let issuedAt = prev?.issuedAt ?? null
-  if (issuedAt == null) { try { const conf = await provider.getTxConfirmation(id); if (conf?.time) issuedAt = conf.time } catch { } }
+  const issued = await issueDate(prev, async () => (await provider.getTxConfirmation(id))?.time ?? null, RUN_TIME)
 
   // The collection's own metadata and covers: the fallback when there is no note, and where the covers come from.
   let tokenName = '', storeDesc = '', cover = prev?.cover ?? null
@@ -384,7 +385,7 @@ for (const e of heldSorted) {
   const entry = {
     collectionId: id,
     genesisTxid: id,
-    issuedAt,
+    ...issued,
     title: note?.heading || prev?.title || tokenName || '(untitled)',
     description: note?.text || prev?.description || storeDesc || '',
     priceSats: price,
