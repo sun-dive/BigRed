@@ -9,6 +9,8 @@
  *
  * Each card links to:  https://smartnfts.com/#c=<collectionId>&h=<sitePubKey>[&aff=<affRefCode>]
  * Buyers who open it replicate from the SITE's held copy → the site earns the reseller fee (no signing).
+ * A foenxyz egg (listings.json's `eggs`, shown among the listings) links to https://smartnfts.com/#fx=<outpoint>:
+ * every egg shares one collection, so its outpoint is its key; a copy pays the site, its holder, the holder's reward.
  */
 const SMARTNFTS = 'https://smartnfts.com'
 let CURRENT_CAT = null // active content-type category filter (null = all)
@@ -89,7 +91,9 @@ async function load () {
     sell.hidden = false
   }
 
-  const items = Array.isArray(data.listings) ? data.listings : []
+  // The eggs go among the listings, sorted, filtered and spotlit with them.
+  data.listings = [...(Array.isArray(data.listings) ? data.listings : []), ...(Array.isArray(data.eggs) ? data.eggs : [])]
+  const items = data.listings
   if (items.length === 0) { grid.innerHTML = '<p class="empty">No listings yet — add entries to <code>listings.json</code>.</p>'; return }
 
   // Sort control (Most sold / Newest / Price). Re-renders within the current category on change.
@@ -193,7 +197,12 @@ function loadImg (src) { return new Promise((res, rej) => { const i = new Image(
 
 /** Find a listing by collection id (catalog list, or the current spotlighted hero). */
 function findListing (data, id) {
-  return (data.listings || []).find(l => l.collectionId === id) || (FOCUSED && FOCUSED.collectionId === id ? FOCUSED : null)
+  return (data.listings || []).find(l => keyOf(l) === id) || (FOCUSED && keyOf(FOCUSED) === id ? FOCUSED : null)
+}
+
+/** A listing's own key: an edition's collection, an egg's outpoint (every egg shares the genesis collection). */
+function keyOf (it) {
+  return it.kind === 'egg' ? it.outpoint : it.collectionId
 }
 
 /** Composite a design onto a prop base on a <canvas> via MockupRender. `m` = a listing.mockup, or a swap override
@@ -270,10 +279,11 @@ async function addPropSwitcher (host, it) {
 
 /** Render the catalog, optionally filtered to a single tag. */
 function buildCard (it, data) {
-  const link = listingLink(it.collectionId, data.sitePubKey, data.affRefCode)
+  const egg = it.kind === 'egg'
+  const link = egg ? it.checkout : listingLink(it.collectionId, data.sitePubKey, data.affRefCode)
   // Clicking the cover/title opens the on-site spotlight (full sales note) rather than jumping to checkout; the
   // href is a real /?n= url (so open-in-new-tab / share still work), intercepted for an in-place open.
-  const openKey = it.slug || it.collectionId
+  const openKey = it.slug || keyOf(it)
   const openHref = '/?n=' + encodeURIComponent(openKey)
   // Real cost to a buyer = the covenant fees + the refundable bond locked into their own copy, + network fee.
   const fees = Number(it.priceSats || 0)
@@ -293,11 +303,12 @@ function buildCard (it, data) {
   // Social proof: copies sold through nft.sale (curator counts replicates sourced from the site wallet).
   const sold = Number(it.salesCount || 0)
   const soldHtml = sold > 0 ? `<span class="sold" title="Copies sold through nft.sale">🔥 ${sold.toLocaleString()} sold</span>` : ''
+  const genHtml = egg ? `<span class="gen" title="A foenxyz egg: each copy hatches a phoenix of its own">🥚 Generation ${Number(it.generation) || 1}</span>` : ''
   // Short, pasteable share link (nft.sale/r/<slug>). Falls back to the full link until the curator has run.
   const shortUrl = it.slug ? `${location.origin}/r/${it.slug}` : link
   const card = document.createElement('article')
   card.className = 'card'
-  card.dataset.collection = it.collectionId
+  card.dataset.collection = keyOf(it)
   // A mockup listing paints its cover as a live canvas COMPOSITE (clean design × prop, in the browser). The flat
   // watermarked `it.cover` stays as the data fallback (used if the renderer/canvas fails). Non-mockups: plain img.
   const coverEl = it.mockup
@@ -318,7 +329,7 @@ function buildCard (it, data) {
       `<h2 class="card-title"><a href="${openHref}" data-open="${escapeHtml(openKey)}">${escapeHtml(it.title || 'Untitled')}</a></h2>` +
       (it.description ? `<p class="desc">${escapeHtml(it.description)}</p>` : '') +
       (tags ? `<div class="tags">${tags}</div>` : '') +
-      (genesisHtml || soldHtml ? `<div class="badges">${genesisHtml}${soldHtml}</div>` : '') +
+      (genHtml || genesisHtml || soldHtml ? `<div class="badges">${genHtml}${genesisHtml}${soldHtml}</div>` : '') +
       `<div class="row">` +
         priceHtml +
         `<a class="buy" href="${link}" target="_blank" rel="noopener">Get a copy ↗</a>` +
@@ -392,7 +403,8 @@ function renderFocus (data) {
   const main = document.querySelector('main')
   const existing = document.getElementById('focus')
   FOCUSED = FOCUS_SLUG
-    ? (data.listings || []).find(it => it.slug === FOCUS_SLUG || it.collectionId === FOCUS_SLUG || (it.collectionId || '').slice(0, 8) === FOCUS_SLUG)
+    ? (data.listings || []).find(it => it.kind === 'egg' ? it.outpoint === FOCUS_SLUG
+      : it.slug === FOCUS_SLUG || it.collectionId === FOCUS_SLUG || (it.collectionId || '').slice(0, 8) === FOCUS_SLUG)
     : null
   if (!FOCUSED) { if (existing) existing.remove(); return } // stale/absent link → just show the full catalog
   const host = existing || document.createElement('section')
