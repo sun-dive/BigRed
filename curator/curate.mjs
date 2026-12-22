@@ -21,6 +21,7 @@ import { readLightTx1, contentTypeFromTx1, contentCategory, imgExt } from './tx1
 import { makeSamples, imageBackend, deriveContourMap, fileImageDims } from './imageSamples.mjs'
 import { writeShortLinks, writePages } from './pages.mjs'
 import { listEggs } from './eggs.mjs'
+import { addSales } from './editions.mjs'
 
 const BIGRED = process.env.BIGRED_DIR
 const STORE = process.env.STORE_DIR
@@ -240,18 +241,13 @@ const scriptCache = new Map(Object.entries(scanState.scripts))
 const held = await scanIncomingEditions(provider, sitePub, { scripts: scriptCache, sinceHeight: scanState.scanHeight })
 console.log(`Held editions: ${held.length} (${scriptCache.size} known scripts, watermark ${scanState.scanHeight})`)
 
-// Copies sold through the site, added to the running totals once confirmed.
+// Copies sold through the site, added to the running totals once seen (editions.mjs, addSales).
 const siteHash = hexOf(hash160Bytes(hexBytes(sitePub))).toLowerCase()
 const salesByCol = new Map(Object.entries(scanState.salesByCol).map(([k, v]) => [k, { ...v }]))
 const saleTxids = new Set(scanState.saleTxids)
 try {
   const my = await scanMySales(provider, { myPubKeyHex: sitePub, myHash: siteHash, sinceHeight: scanState.scanHeight, maxTxs: 1500 })
-  let added = 0
-  for (const s of my.sales) {
-    if (s.height <= 0 || saleTxids.has(s.txId)) continue
-    saleTxids.add(s.txId)
-    if (s.holderFeeSats > 0) { const c = salesByCol.get(s.collectionId) ?? { count: 0, sats: 0 }; c.count++; c.sats += s.holderFeeSats; salesByCol.set(s.collectionId, c); added++ }
-  }
+  const added = addSales(my.sales, salesByCol, saleTxids)
   const total = [...salesByCol.values()].reduce((s, v) => s + v.count, 0)
   console.log(`Sales scan: +${added} new · ${total} total across ${salesByCol.size} collection(s)`)
 } catch (err) { console.error('  ! sales scan failed (listings still build):', err.message) }
