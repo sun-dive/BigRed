@@ -80,8 +80,8 @@ const head = (title, metaDesc, canonical, extra) =>
 // The indexable pages: the whole description, hashtags as links, JSON-LD, each page its own canonical on nft.sale (so
 // a mirror domain is not read as a copy), and a link to the live listing where a copy is bought. A page is written
 // only when its content changes, it is missing, or it is refreshed by hand; a quiet run touches none.
-export function writePages({ bigred, siteUrl, statePath, oldStatePath, out, forceRefresh, imageDims }) {
-  const p = readJson(statePath, null) ?? readJson(oldStatePath, {})
+export function writePages({ bigred, siteUrl, statePath, out, forceRefresh, imageDims }) {
+  const p = readJson(statePath, {})
   const ps = { listings: p.listings ?? {}, tags: p.tags ?? {} }
   const today = new Date().toISOString().slice(0, 10)
 

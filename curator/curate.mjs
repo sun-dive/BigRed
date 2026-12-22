@@ -51,10 +51,10 @@ process.on('exit', () => store.flush())
 
 // The scan's own state, so each run reads only what is new: the confirmed watermark, the edition scripts found so
 // far, the sales counted (by txid, so the overlap below never counts one twice), and each collection's verified
-// outpoint. A first run takes over the state today's curator left in the web root.
+// outpoint.
 const STATE_FILE = `${STORE}/state.json`
 let scanState = { scanHeight: -1, scripts: {}, salesByCol: {}, saleTxids: [], verified: {}, eggs: { scanHeight: -1, scripts: [], proved: {} } }
-scanState = { ...scanState, ...(readJson(STATE_FILE, null) ?? readJson(`${BIGRED}/.curator-state.json`, {})) }
+scanState = { ...scanState, ...readJson(STATE_FILE, {}) }
 const REORG_BUFFER = 6
 const verifiedNow = {}
 // This run's time, in seconds as a block's is: a new collection's issue date until its genesis is in a block.
@@ -459,8 +459,7 @@ writeAtomic(LISTINGS, JSON.stringify({ ...cfg, sitePubKey: sitePub, affRefCode, 
 console.log(`\nWrote ${out.length} listing(s) + short links → ${LISTINGS}`)
 
 writePages({
-  bigred: BIGRED, siteUrl: SITE_URL, statePath: `${STORE}/pages.json`, oldStatePath: `${BIGRED}/.pages-state.json`,
-  out, forceRefresh, imageDims: fileImageDims,
+  bigred: BIGRED, siteUrl: SITE_URL, statePath: `${STORE}/pages.json`, out, forceRefresh, imageDims: fileImageDims,
 })
 
 const propsOut = [...propsForIndex.values()].sort((a, b) => a.ratio - b.ratio || a.txid.localeCompare(b.txid))
