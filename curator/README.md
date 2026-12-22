@@ -38,4 +38,5 @@ The settings are in `run.sh`: the site's public key, its referral code, pruning,
 
 ## Adding an NFT
 
-Mint it, publish its note, then onboard a copy to the site wallet. It is listed by the first run after its block.
+Mint it, publish its note, then onboard a copy to the site wallet. It is listed by the next run, without waiting for
+a block.
