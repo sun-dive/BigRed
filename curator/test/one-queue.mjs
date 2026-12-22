@@ -18,7 +18,7 @@ for (const f of files) {
   readFileSync(join(ROOT, f), 'utf8').split('\n').forEach((line, i) => { if (NETWORK.test(line)) found.push(`${f}:${i + 1}: ${line.trim().slice(0, 110)}`) })
 }
 ok(found.length === 0, `★★★ no read skips the queue${found.length ? `:\n    ${found.join('\n    ')}` : ''}`)
-ok(['curate.mjs', 'store.mjs', 'tx1.mjs', 'pages.mjs', 'imageSamples.mjs', 'pharlap2.mjs'].every((f) => files.includes(f)), `every file the curator runs was read (${files.length})`)
+ok(['curate.mjs', 'store.mjs', 'tx1.mjs', 'pages.mjs', 'imageSamples.mjs', 'pharlap2.mjs', 'eggs.mjs', 'editions.mjs'].every((f) => files.includes(f)), `every file the curator runs was read (${files.length})`)
 ok(NETWORK.test('const r = await fetch(url)') && NETWORK.test("import https from 'node:https'") && NETWORK.test('new WebSocket(url)') &&
    !NETWORK.test('resp = await queuedFetch(url)') && !NETWORK.test('const send = globalThis.fetch.bind(globalThis)'),
    "⛔ the check sees a direct fetch, and passes the queue's own")

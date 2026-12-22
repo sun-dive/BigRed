@@ -81,8 +81,13 @@ const provider = {
   getMerkleProof: async () => null,
   getBlockHeader: async () => null, getTxConfirmation: async () => null, getBlockHeaderBytes: async () => null,
 }
-const listed = await listEggs(provider, toHex(SITE), { scanHeight: -1, scripts: [], proved: { [sale2]: 6 }, sold: { [sale2]: 2 } },
-  { collection: async () => collection })
+const log = console.log
+console.log = () => {}
+let listed
+try {
+  listed = await listEggs(provider, toHex(SITE), { scanHeight: -1, scripts: [], proved: { [sale2]: 6 }, sold: { [sale2]: 2 } },
+    { collection: async () => collection })
+} finally { console.log = log }
 const [first] = listed.eggs
 ok(listed.held === 2 && listed.eggs.length === 1 && first.outpoint === sale3 && first.steps === 7 && first.salesCount === 3 && listed.state.sold[sale3] === 3,
    '★★ its newest sale not yet in a block (SPV): listed at its new outpoint, 7 steps back, 3 sold, the count kept for the next run')

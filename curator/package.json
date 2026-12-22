@@ -5,7 +5,7 @@
   "license": "BUSL-1.1",
   "description": "nft.sale's curator: the catalogue, built from the chain on Phar Lap 2's code",
   "scripts": {
-    "test": "node test/one-queue.mjs && node test/store.mjs",
+    "test": "node test/one-queue.mjs && node test/store.mjs && node test/eggs.mjs && node test/editions.mjs",
     "build": "./build.sh"
   },
   "devDependencies": {
