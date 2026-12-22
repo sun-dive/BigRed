@@ -1,10 +1,10 @@
 // Big Red — © 2026 sun-dive — Licensed under the Business Source License 1.1 (see LICENSE).
 // An egg's listing, shaped as an edition's (eggs.mjs, eggListing): its title, description and tags from the cover note
 // it came with, otherwise the genesis collection's; the collection's covers; its price, bond, generation and checkout.
-// An egg listed before its newest sale is in a block (listEggs).
+// Its copies sold, counted along its line (copiesSold), and an egg listed before its newest sale is in a block (listEggs).
 //
 //   node test/eggs.mjs
-import { eggListing, EGG_CHECKOUT, listEggs } from '../eggs.mjs'
+import { eggListing, EGG_CHECKOUT, copiesSold, listEggs } from '../eggs.mjs'
 import { FOENXYZ_COLLECTION, FOENXYZ_GENESIS, FOENXYZ_PHASE, fromHex, toHex } from '../pharlap2.mjs'
 import { foenxyzScript } from '../../../PharLap2/src/foenxyz.js'
 import { foenxyzUnlock, scriptHashOf } from '../../../PharLap2/src/foenxyzBuilder.js'
@@ -35,6 +35,7 @@ ok(bare.kind === 'egg' && bare.outpoint === outpoint && bare.collectionId === FO
 ok(bare.priceSats === 2 && bare.bondSats === 1 && bare.feeSats === 1 && bare.rewardSats === 1 && bare.generation === 1 && bare.issuedAt === s.laid &&
    bare.salesCount === 0 && bare.steps === 2, '3 sats a copy (fee and reward 2, the bond 1), generation 1, dated when its family was laid')
 ok(!('backCover' in eggListing({ ...base, note: null, collection: { ...collection, backCover: null } })), 'no back cover in the collection: none listed')
+ok(bare.salesCount === 0 && eggListing({ ...base, note: null, sold: 5 }).salesCount === 5, 'its copies sold, as an edition its sales')
 
 // Fake transactions read as the chain's are: each input with the real unlock pushes of its spend (1 a replication,
 // 2 a transfer), each egg a real foenxyz script.
@@ -58,7 +59,15 @@ const earlierSale = spend('1', `${id('0')}:0`, REPLICATE, { holder: EARLIER })
 const onboarded = spend('a', earlierSale, TRANSFER)
 const sale1 = spend('b', onboarded, REPLICATE)
 const sale2 = spend('c', sale1, REPLICATE)
+const reads = []
+const getTx = async (txid) => { reads.push(txid); return txs.get(txid) }
+
+ok(await copiesSold(sale2, getTx) === 2, "★★ two replications since the egg came to the site: 2 sold; the earlier holder's sale, before its transfer here, is not")
+ok(await copiesSold(onboarded, getTx) === 0, 'just come to the site: none sold')
+ok(await copiesSold(`${id('c')}:1`, getTx) === 0, "a copy the site bought, at a replication's output 1, starts a line of its own: none sold")
 const sale3 = spend('d', sale2, REPLICATE)
+reads.length = 0
+ok(await copiesSold(sale3, getTx, { [sale2]: 2 }) === 3 && reads.join() === id('d'), '★ a later run reads only the new sale: 3 sold')
 
 // listEggs on a provider that has no block for the newest sale yet
 txs.set(id('9'), { txid: () => id('9'), inputs: [funding()], outputs: [pay] })
@@ -72,12 +81,12 @@ const provider = {
   getMerkleProof: async () => null,
   getBlockHeader: async () => null, getTxConfirmation: async () => null, getBlockHeaderBytes: async () => null,
 }
-const listed = await listEggs(provider, toHex(SITE), { scanHeight: -1, scripts: [], proved: { [sale2]: 6 } },
+const listed = await listEggs(provider, toHex(SITE), { scanHeight: -1, scripts: [], proved: { [sale2]: 6 }, sold: { [sale2]: 2 } },
   { collection: async () => collection })
 const [first] = listed.eggs
-ok(listed.held === 2 && listed.eggs.length === 1 && first.outpoint === sale3 && first.steps === 7,
-   '★★ its newest sale not yet in a block (SPV): listed at its new outpoint, 7 steps back')
+ok(listed.held === 2 && listed.eggs.length === 1 && first.outpoint === sale3 && first.steps === 7 && first.salesCount === 3 && listed.state.sold[sale3] === 3,
+   '★★ its newest sale not yet in a block (SPV): listed at its new outpoint, 7 steps back, 3 sold, the count kept for the next run')
 ok(!listed.eggs.some((e) => e.outpoint === stray), 'an egg whose line does not go back to a foenxyz token is not listed')
 
-console.log(`\n${fail === 0 ? '✅' : '⚠'}  ${pass} passed · ${fail} failed   [eggs · listed as editions are]`)
+console.log(`\n${fail === 0 ? '✅' : '⚠'}  ${pass} passed · ${fail} failed   [eggs · listed as editions are, their copies sold counted]`)
 process.exit(fail === 0 ? 0 : 1)
