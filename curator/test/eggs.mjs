@@ -1,10 +1,13 @@
 // Big Red — © 2026 sun-dive — Licensed under the Business Source License 1.1 (see LICENSE).
 // An egg's listing, shaped as an edition's (eggs.mjs, eggListing): its title, description and tags from the cover note
 // it came with, otherwise the genesis collection's; the collection's covers; its price, bond, generation and checkout.
+// An egg listed before its newest sale is in a block (listEggs).
 //
 //   node test/eggs.mjs
-import { eggListing, EGG_CHECKOUT } from '../eggs.mjs'
-import { FOENXYZ_COLLECTION, FOENXYZ_GENESIS } from '../pharlap2.mjs'
+import { eggListing, EGG_CHECKOUT, listEggs } from '../eggs.mjs'
+import { FOENXYZ_COLLECTION, FOENXYZ_GENESIS, FOENXYZ_PHASE, fromHex, toHex } from '../pharlap2.mjs'
+import { foenxyzScript } from '../../../PharLap2/src/foenxyz.js'
+import { foenxyzUnlock, scriptHashOf } from '../../../PharLap2/src/foenxyzBuilder.js'
 
 let pass = 0, fail = 0
 const ok = (c, w) => { c ? pass++ : (fail++, console.log(`  ✗ ${w}`)) }
@@ -32,6 +35,49 @@ ok(bare.kind === 'egg' && bare.outpoint === outpoint && bare.collectionId === FO
 ok(bare.priceSats === 2 && bare.bondSats === 1 && bare.feeSats === 1 && bare.rewardSats === 1 && bare.generation === 1 && bare.issuedAt === s.laid &&
    bare.salesCount === 0 && bare.steps === 2, '3 sats a copy (fee and reward 2, the bond 1), generation 1, dated when its family was laid')
 ok(!('backCover' in eggListing({ ...base, note: null, collection: { ...collection, backCover: null } })), 'no back cover in the collection: none listed')
+
+// Fake transactions read as the chain's are: each input with the real unlock pushes of its spend (1 a replication,
+// 2 a transfer), each egg a real foenxyz script.
+const SITE = new Uint8Array(33).fill(2), BUYER = new Uint8Array(33).fill(3), EARLIER = new Uint8Array(33).fill(4)
+const REPLICATE = 1, TRANSFER = 2
+const id = (c) => c.repeat(64)
+const egg = (holder, born) => ({ value: 1, script: foenxyzScript({ ...s, phase: FOENXYZ_PHASE.EGG, holder, born: new Uint8Array(32).fill(born), stage: 0 }) })
+const pay = { value: 1, script: Uint8Array.of(0x76, 0xa9, 0x14, ...new Uint8Array(20), 0x88, 0xac) }
+const funding = () => ({ txid: fromHex(id('f')).reverse(), vout: 0, script: Uint8Array.of(0x01, 0xaa, 0x01, 0xbb) })
+const txs = new Map()
+// tx `c` spends the egg at `from` by `kind`: a replication keeps it at output 0 and puts the copy at 1
+function spend(c, from, kind, { holder = SITE, born = 9 } = {}) {
+  const [txid, vout] = from.split(':')
+  const unlock = foenxyzUnlock({ inputs: { spend: kind }, preimage: [] })
+  const outputs = kind === REPLICATE ? [egg(holder, born), egg(BUYER, born), pay, pay] : [egg(holder, born), pay]
+  txs.set(id(c), { txid: () => id(c), inputs: [{ txid: fromHex(txid).reverse(), vout: Number(vout), script: unlock }, funding()], outputs })
+  return `${id(c)}:0`
+}
+txs.set(id('0'), { txid: () => id('0'), inputs: [funding()], outputs: [egg(EARLIER, 9)] })
+const earlierSale = spend('1', `${id('0')}:0`, REPLICATE, { holder: EARLIER })
+const onboarded = spend('a', earlierSale, TRANSFER)
+const sale1 = spend('b', onboarded, REPLICATE)
+const sale2 = spend('c', sale1, REPLICATE)
+const sale3 = spend('d', sale2, REPLICATE)
+
+// listEggs on a provider that has no block for the newest sale yet
+txs.set(id('9'), { txid: () => id('9'), inputs: [funding()], outputs: [pay] })
+const stray = spend('e', `${id('9')}:0`, REPLICATE, { born: 7 })
+const unspent = new Map([sale3, stray].map((o) => [scriptHashOf(txs.get(o.split(':')[0]).outputs[0].script), [{ txId: o.split(':')[0], outputIndex: 0, satoshis: 1 }]]))
+const provider = {
+  getFullAddressHistory: async () => [{ txId: id('d'), blockHeight: 0 }, { txId: id('e'), blockHeight: 0 }],
+  getUtxos: async () => [],
+  getSourceTransaction: async (txid) => txs.get(txid) ?? Promise.reject(new Error(`no transaction ${txid}`)),
+  getUnspentByScriptHash: async (hash) => unspent.get(hash) ?? [],
+  getMerkleProof: async () => null,
+  getBlockHeader: async () => null, getTxConfirmation: async () => null, getBlockHeaderBytes: async () => null,
+}
+const listed = await listEggs(provider, toHex(SITE), { scanHeight: -1, scripts: [], proved: { [sale2]: 6 } },
+  { collection: async () => collection })
+const [first] = listed.eggs
+ok(listed.held === 2 && listed.eggs.length === 1 && first.outpoint === sale3 && first.steps === 7,
+   '★★ its newest sale not yet in a block (SPV): listed at its new outpoint, 7 steps back')
+ok(!listed.eggs.some((e) => e.outpoint === stray), 'an egg whose line does not go back to a foenxyz token is not listed')
 
 console.log(`\n${fail === 0 ? '✅' : '⚠'}  ${pass} passed · ${fail} failed   [eggs · listed as editions are]`)
 process.exit(fail === 0 ? 0 : 1)
