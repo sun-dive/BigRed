@@ -2,12 +2,46 @@
 // The foenxyz eggs the site wallet holds, each listed once it is proved back to the genesis egg. A copy is bought by
 // replicating the egg: the copy's bond (the egg's own value), the egg's fee to its owner and its reward to the holder,
 // which is the site. Phoenixes are not sold here. A proved outpoint is kept, so no egg is walked twice.
-import { scanIncomingFoenxyz, walkFoenxyz, parseFoenxyzScript, FOENXYZ_PHASE, fromHex, toHex } from './pharlap2.mjs'
+// Each egg is listed as an edition is: its title, description and tags from the cover note it came with, otherwise
+// the genesis collection's own; the collection's covers; and on a refresh of the collection, its owner's newest note,
+// as an edition takes its publisher's.
+import {
+  scanIncomingFoenxyz, walkFoenxyz, parseFoenxyzScript, FOENXYZ_PHASE, FOENXYZ_GENESIS, FOENXYZ_COLLECTION, fromHex, toHex,
+} from './pharlap2.mjs'
 
 export const EGG_CHECKOUT = 'https://smartnfts.com/#fx='
 
+// One egg's listing, shaped as an edition's so the page shows it among them: `s` its state, `note` the cover note it
+// came with (or none), `collection` the genesis collection's title, description and covers.
+export function eggListing({ outpoint, s, satoshis, steps, note, collection }) {
+  return {
+    kind: 'egg',
+    outpoint,
+    collectionId: FOENXYZ_COLLECTION,
+    genesisTxid: FOENXYZ_GENESIS.split(':')[0],
+    issuedAt: s.laid,
+    title: note?.heading || collection.title || 'foenxyz egg',
+    description: note?.text || collection.description || '',
+    tags: note?.tags && note.tags.length ? note.tags : [],
+    cover: collection.cover ?? '',
+    ...(collection.backCover ? { backCover: collection.backCover } : {}),
+    generation: s.generation,
+    priceSats: s.fee + s.reward,
+    bondSats: satoshis,
+    feeSats: s.fee,
+    rewardSats: s.reward,
+    traits: [...s.traits],
+    owner: toHex(s.owner),
+    steps,
+    checkout: `${EGG_CHECKOUT}${outpoint}`,
+    salesCount: 0,
+  }
+}
+
 // state: { scanHeight, scripts: [lock hex], proved: { outpoint: steps back to the genesis egg } }
-export async function listEggs(provider, sitePub, state) {
+// opts: collection() the genesis collection's title, description and covers, asked once an egg is proved; refresh,
+// the collection's refresh is asked for; ownerNote(pubHex) an owner's newest cover note for the collection
+export async function listEggs(provider, sitePub, state, opts = {}) {
   const scripts = new Set(state.scripts ?? [])
   const held = await scanIncomingFoenxyz(provider, sitePub, { scripts, sinceHeight: state.scanHeight ?? -1 })
   const proved = { ...(state.proved ?? {}) }
@@ -19,6 +53,7 @@ export async function listEggs(provider, sitePub, state) {
     getBlockOf: (id) => provider.getTxConfirmation(id),
     getHeaderBytes: (hash) => provider.getBlockHeaderBytes(hash),
   }
+  let collection = null
   const eggs = []
   const heldScripts = new Set()
   for (const t of held) {
@@ -33,19 +68,13 @@ export async function listEggs(provider, sitePub, state) {
     for (const [o, n] of r.proved ?? []) { proved[o] = n; known.set(o, n) }
     if (r.result === 'waiting') { console.log(`  ⏳ egg ${outpoint.slice(0, 12)}… waiting for a block, ${r.steps} step(s) back`); continue }
     if (r.result !== 'proved') { console.log(`  ✗ egg ${outpoint.slice(0, 12)}… not proved: ${r.reason}`); continue }
-    eggs.push({
-      outpoint,
-      generation: s.generation,
-      priceSats: s.fee + s.reward,
-      bondSats: t.satoshis,
-      feeSats: s.fee,
-      rewardSats: s.reward,
-      traits: [...s.traits],
-      owner: toHex(s.owner),
-      steps: r.steps,
-      checkout: `${EGG_CHECKOUT}${outpoint}`,
-    })
-    console.log(`  🥚 ${outpoint.slice(0, 12)}… generation ${s.generation}, ${r.steps} step(s) back to the genesis egg, ${s.fee + s.reward}+${t.satoshis} bond = ${s.fee + s.reward + t.satoshis} sats a copy`)
+    collection ??= (opts.collection ? await opts.collection() : null) ?? {}
+    let note = t.sellerNote ?? null
+    if (opts.refresh && opts.ownerNote) { const live = await opts.ownerNote(toHex(s.owner)); if (live) note = live }
+    const egg = eggListing({ outpoint, s, satoshis: t.satoshis, steps: r.steps, note, collection })
+    eggs.push(egg)
+    console.log(`  🥚 ${outpoint.slice(0, 12)}… "${egg.title}" [${note ? 'note' : 'collection'}] generation ${s.generation}, ${r.steps} step(s) back to the genesis egg, ` +
+      `${s.fee + s.reward}+${t.satoshis} bond = ${s.fee + s.reward + t.satoshis} sats a copy`)
   }
   return { eggs, held: held.length, state: { scripts: [...heldScripts], proved } }
 }

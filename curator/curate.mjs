@@ -14,6 +14,7 @@ import {
   scanIncomingEditions, scanMySales, parseTemplateScript, parseStorefrontScript, parseMockupScript, parseFileScript,
   parseCover, parseProp, ratioDims, decompress, resolvePreview, resolveSellerNote, verifyEditionCovenant,
   addressFromPubHex, hash160Bytes, hexBytes, hexOf, LockingScript, ChainHttp, useTransport, queuedFetch, WOC_MAIN,
+  FOENXYZ_COLLECTION,
 } from './pharlap2.mjs'
 import { Store, CuratorProvider, readJson, writeAtomic } from './store.mjs'
 import { readLightTx1, contentTypeFromTx1, contentCategory, imgExt } from './tx1.mjs'
@@ -419,12 +420,39 @@ for (const [id, l] of existing) {
 
 writeShortLinks({ bigred: BIGRED, siteUrl: SITE_URL, out, imageDims: fileImageDims })
 
+// The genesis collection's title, description and covers: every egg's where its cover note does not say otherwise.
+// Its covers are saved as an edition's are.
+async function eggCollection() {
+  const id = FOENXYZ_COLLECTION
+  const c = { title: '', description: '', cover: '', backCover: null }
+  try {
+    for (const o of (await lightTx1(id)).outputs) {
+      const lock = lockOf(o)
+      const t = parseTemplateScript(lock)
+      if (t && !c.title) c.title = t.fields.tokenName ?? ''
+      const s = parseStorefrontScript(lock)
+      if (s == null) continue
+      if (!c.description) c.description = s.fields.description ?? ''
+      for (const [bytes, mime, name, side] of [[s.fields.coverBytes, s.fields.coverMimeType, id, 'cover'], [s.fields.backCoverBytes, s.fields.backCoverMimeType, `${id}-back`, 'backCover']]) {
+        if (!bytes?.length || !(mime ?? '').toLowerCase().startsWith('image/')) continue
+        const path = `covers/${name}.${imgExt(mime)}`
+        if (!existsSync(`${BIGRED}/${path}`)) { writeFileSync(`${BIGRED}/${path}`, Buffer.from(bytes)); console.log(`  egg cover ↓ ${path} (${bytes.length} B)`) }
+        c[side] = path
+      }
+    }
+  } catch (err) { console.error(`  ! the genesis collection could not be read (${id.slice(0, 12)}…):`, err.message) }
+  return c
+}
+
 // The eggs, written beside the editions. As with editions, an empty answer while the catalogue has eggs is taken as a
 // service failure, and the eggs listed stay as they were.
 let eggs = Array.isArray(cfg.eggs) ? cfg.eggs : []
 let eggState = scanState.eggs
 try {
-  const found = await listEggs(provider, sitePub, eggState)
+  const found = await listEggs(provider, sitePub, eggState, {
+    collection: eggCollection, refresh: forceRefresh.has(FOENXYZ_COLLECTION),
+    ownerNote: (pub) => resolveSellerNote(provider, pub, FOENXYZ_COLLECTION).catch(() => null),
+  })
   if (found.held === 0 && eggs.length > 0) console.error(`! egg scan found none while the catalog has ${eggs.length}: eggs kept as they were`)
   else { eggs = found.eggs; eggState = { scanHeight: newScanHeight, ...found.state } }
   console.log(`Eggs: ${eggs.length} listed`)
