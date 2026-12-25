@@ -8,6 +8,9 @@ import { eggListing, EGG_CHECKOUT, copiesSold, listEggs } from '../eggs.mjs'
 import { FOENXYZ_COLLECTION, FOENXYZ_GENESIS, FOENXYZ_PHASE, fromHex, toHex } from '../pharlap2.mjs'
 import { foenxyzScript } from '../../../PharLap2/src/foenxyz.js'
 import { foenxyzUnlock, scriptHashOf } from '../../../PharLap2/src/foenxyzBuilder.js'
+import { publishSellerNote } from '../../../PharLap2/src/sellerNote.js'
+import { Signer } from '../../../PharLap2/impl/js/signer.mjs'
+import { Tx } from '../../../PharLap2/impl/js/transaction.mjs'
 
 let pass = 0, fail = 0
 const ok = (c, w) => { c ? pass++ : (fail++, console.log(`  ✗ ${w}`)) }
@@ -92,6 +95,49 @@ const [first] = listed.eggs
 ok(listed.held === 2 && listed.eggs.length === 1 && first.outpoint === sale3 && first.steps === 7 && first.salesCount === 3 && listed.state.sold[sale3] === 3,
    '★★ its newest sale not yet in a block (SPV): listed at its new outpoint, 7 steps back, 3 sold, the count kept for the next run')
 ok(!listed.eggs.some((e) => e.outpoint === stray), 'an egg whose line does not go back to a foenxyz token is not listed')
+
+// A note is written once, where its writer's 1 sat sits, and no sale carries one (Phar Lap 2.23): the egg the site
+// holds is listed with the note of whoever gave it to the site, else its family's owner's, else the collection's.
+{
+  const giver = Signer.fromPrivateKey(new Uint8Array(32).fill(5)), owner = Signer.fromPrivateKey(new Uint8Array(32).fill(6))
+  const egg2 = (holder) => ({ value: 1, script: foenxyzScript({ ...s, owner: owner.publicKey(), phase: FOENXYZ_PHASE.EGG, holder, born: new Uint8Array(32).fill(8), stage: 0 }) })
+  const line = new Map()
+  const step = (c, from, kind, holder) => {
+    const [txid, vout] = from.split(':')
+    const outputs = kind === REPLICATE ? [egg2(holder), egg2(BUYER), pay, pay] : [egg2(holder), pay]
+    line.set(id(c), { txid: () => id(c), inputs: [{ txid: fromHex(txid).reverse(), vout: Number(vout), script: foenxyzUnlock({ inputs: { spend: kind }, preimage: [] }) }, funding()], outputs })
+    return `${id(c)}:0`
+  }
+  line.set(id('2'), { txid: () => id('2'), inputs: [funding()], outputs: [egg2(giver.publicKey())] })
+  const given = step('3', `${id('2')}:0`, TRANSFER, SITE)
+  const held = step('4', given, REPLICATE, SITE)
+  let n = 0
+  const noteBy = async (key, heading) => {
+    const sent = []
+    await publishSellerNote({
+      getUtxos: async () => [{ txId: (++n).toString(16).padStart(2, '0').repeat(32), outputIndex: 0, satoshis: 50000, script: '' }],
+      getUnspentByScriptHash: async () => [], broadcast: async (hex) => { sent.push(Tx.parse(hex)); return 'ok' }, registerPendingTx: () => {},
+    }, key, FOENXYZ_COLLECTION, { heading, text: `${heading}, in its words.` })
+    return sent[0]
+  }
+  const listedWith = async (notes) => {
+    const all = new Map([...line, ...notes.map((t) => [t.txid(), t])])
+    const at = new Map([[scriptHashOf(line.get(id('4')).outputs[0].script), [{ txId: id('4'), outputIndex: 0, satoshis: 1 }]]])
+    for (const t of notes) at.set(scriptHashOf(t.outputs[1].script), [{ txId: t.txid(), outputIndex: 1, satoshis: 1, height: 0 }])
+    const net = { ...provider, getFullAddressHistory: async () => [{ txId: id('4'), blockHeight: 0 }],
+      getSourceTransaction: async (txid) => all.get(txid) ?? Promise.reject(new Error(`no transaction ${txid}`)),
+      getUnspentByScriptHash: async (hash) => at.get(hash) ?? [] }
+    console.log = () => {}
+    try { return (await listEggs(net, toHex(SITE), { scanHeight: -1, scripts: [], proved: { [`${id('2')}:0`]: 1 } }, { collection: async () => collection })).eggs[0] }
+    finally { console.log = log }
+  }
+  const byGiver = await noteBy(giver, "the giver's note"), byOwner = await noteBy(owner, "the owner's note")
+  ok(line.get(id('4')).outputs.length === 4 && (await listedWith([byGiver, byOwner]))?.title === "the giver's note",
+     "★★★ the egg the site holds, its sale carrying no note: listed with its giver's, read where the giver's 1 sat sits")
+  ok((await listedWith([byOwner]))?.title === "the owner's note", "★★ …no note from its giver: its family's owner's")
+  ok((await listedWith([]))?.title === collection.title, "…and no note at all: the collection's title, as before")
+  void held
+}
 
 console.log(`\n${fail === 0 ? '✅' : '⚠'}  ${pass} passed · ${fail} failed   [eggs · listed as editions are, their copies sold counted]`)
 process.exit(fail === 0 ? 0 : 1)
